@@ -111,8 +111,9 @@ constructor(
     action: Hider.Action,
     target: Hider.Scope = Hider.Scope.ALL,
     external: Boolean = false,
+    silent: Boolean = false,
   ) {
-    process(context, action, target, external = external)
+    process(context, action, target, external = external, silent = silent)
   }
 
   fun forceUnhide(context: Context) {
@@ -228,6 +229,7 @@ constructor(
     items: Set<String>? = null,
     force: Boolean = false,
     external: Boolean = false,
+    silent: Boolean = false,
   ) {
     val appContext = context.applicationContext
     scope.launch {
@@ -272,6 +274,7 @@ constructor(
           target == Hider.Scope.ALL &&
             version == commandVersion &&
             succeeded &&
+            !silent &&
             !settingsRepo.settings.value.disableToasts
         ) {
           val msgRes =

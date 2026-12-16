@@ -27,7 +27,7 @@ class AutoHideUtil {
       val app = AmarokApplication.get() ?: return Result.success()
       if (Hider.getState() == Hider.State.HIDDEN) return Result.success()
       Log.i(TAG, "Auto hide triggered. Start hiding.")
-      Hider.processAll(app, Hider.Action.HIDE)
+      Hider.processAll(app, Hider.Action.HIDE, silent = true)
       return Result.success()
     }
   }
@@ -48,7 +48,7 @@ class AutoHideUtil {
       val delay = settings.autoHideDelay.coerceAtLeast(0)
       if (delay == 0) {
         Log.i(TAG, "Auto hide on lock: hiding immediately.")
-        Hider.processAll(app, Hider.Action.HIDE)
+        Hider.processAll(app, Hider.Action.HIDE, silent = true)
         return
       }
       Log.i(TAG, "Auto hide set. Delay: $delay minutes.")
