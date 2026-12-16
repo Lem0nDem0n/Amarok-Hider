@@ -24,10 +24,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -43,20 +41,14 @@ import deltazero.amarok.R
 import deltazero.amarok.core.Hider
 import deltazero.amarok.core.HiderStateRepository
 import deltazero.amarok.receivers.DialerReceiver
-import deltazero.amarok.ui.settings.DialerTestDialog
 import deltazero.amarok.ui.settings.SettingsScreen
 import deltazero.amarok.ui.settings.SettingsViewModel
 import deltazero.amarok.ui.theme.AmarokTheme
-import deltazero.amarok.utils.LauncherIconController
 import deltazero.amarok.utils.PermissionUtil
 import deltazero.amarok.utils.UpdateUtil
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-
-internal class DialerLaunchState : ViewModel() {
-  var awaitingUnlock = false
-}
 
 @AndroidEntryPoint
 class MainActivity : AmarokActivity() {
@@ -64,8 +56,6 @@ class MainActivity : AmarokActivity() {
   @Inject lateinit var hiderStateRepo: HiderStateRepository
   private val settingsViewModel: SettingsViewModel by viewModels()
   private lateinit var navController: NavHostController
-  private val dialerLaunch by viewModels<DialerLaunchState>()
-  private var showDialerTest by mutableStateOf(false)
   private var dialerReceiverRegistered = false
 
   // HyperOS may drop background manifest broadcasts ("Greezer Denial"), so while the activity
@@ -75,7 +65,7 @@ class MainActivity : AmarokActivity() {
     object : BroadcastReceiver() {
       override fun onReceive(context: Context, intent: Intent) {
         if (!DialerReceiver.isDialCode(intent)) return
-        DialerReceiver.dispatch(context, visible = true)
+        DialerReceiver.dispatch(context)
       }
     }
 
@@ -94,12 +84,6 @@ class MainActivity : AmarokActivity() {
       val settings by settingsRepo.settings.collectAsState()
 
       AmarokTheme(dynamicColor = settings.dynamicColor) {
-        if (showDialerTest) {
-          DialerTestDialog(
-            onDismiss = { showDialerTest = false },
-            onCloseAmarok = { finishAndRemoveTask() },
-          )
-        }
         navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
@@ -192,14 +176,7 @@ class MainActivity : AmarokActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    dialerLaunch.awaitingUnlock = false
     setIntent(intent)
-  }
-
-  override fun onResume() {
-    // Check freshness now; returning from the calendar or app lock can take longer.
-    if (DialerReceiver.consumeLaunch(intent)) dialerLaunch.awaitingUnlock = true
-    super.onResume()
   }
 
   override fun onDestroy() {
@@ -210,44 +187,19 @@ class MainActivity : AmarokActivity() {
     super.onDestroy()
   }
 
-  override fun onUnlockedResume() {
-    if (!dialerLaunch.awaitingUnlock) return
-    dialerLaunch.awaitingUnlock = false
-    lifecycleScope.launch {
-      if (
-        LauncherIconController.recordDialerLaunch(this@MainActivity) &&
-          !settingsRepo.settings.value.hideAmarokIcon
-      ) {
-        MaterialAlertDialogBuilder(this@MainActivity)
-          .setTitle(R.string.dialer_test_success_title)
-          .setMessage(R.string.dialer_test_success_message)
-          .setPositiveButton(R.string.more_settings) { _, _ ->
-            navController.navigateToTab(AmarokRoute.SETTINGS)
-          }
-          .setNegativeButton(R.string.ok, null)
-          .show()
-      }
-    }
-  }
-
+  // Like Amarok 0.10.1: no dial-code verification gate. Confirm (with countdown) and hide.
   private fun requestHideIcon() {
-    lifecycleScope.launch {
-      if (!settingsViewModel.isDialerVerified()) {
-        showDialerTest = true
-        return@launch
-      }
-
-      CountdownConfirmDialog.Builder(this@MainActivity)
-        .setTitle(R.string.hide_amarok_icon_dialog_title)
-        .setMessage(
-          TextUtils.expandTemplate(
-            getText(R.string.hide_amarok_icon_dialog_message),
-            DialerReceiver.DIAL_SEQUENCE,
-          )
+    CountdownConfirmDialog.Builder(this@MainActivity)
+      .setTitle(R.string.hide_amarok_icon_dialog_title)
+      .setMessage(
+        TextUtils.expandTemplate(
+          getText(R.string.hide_amarok_icon_dialog_message),
+          DialerReceiver.DIAL_SEQUENCE,
         )
-        .setOnConfirmAction(settingsViewModel::confirmHideIcon)
-        .show()
-    }
+      )
+      .setCountdownSeconds(10)
+      .setOnConfirmAction(settingsViewModel::confirmHideIcon)
+      .show()
   }
 
   private fun processAll(action: Hider.Action, target: Hider.Scope) {
