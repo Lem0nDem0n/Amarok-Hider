@@ -5,7 +5,7 @@ import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.CrisisAlert
-import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material.icons.outlined.LockReset
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.runtime.Composable
@@ -51,26 +51,13 @@ internal fun QuickHideSection(state: QuickHideSettingsState, actions: QuickHideA
     summary = stringResource(R.string.quick_hide_notification_description),
     icon = prefIcon(Icons.Outlined.Notifications),
     checked = state.quickHideService,
-    onCheckedChange = { checked ->
-      if (checked) {
-        actions.requestNotificationPermission(
-          { actions.setQuickHideService(true) },
-          {
-            Toast.makeText(context, R.string.notification_permission_denied, Toast.LENGTH_LONG)
-              .show()
-          },
-        )
-      } else {
-        actions.setQuickHideService(false)
-      }
-    },
+    onCheckedChange = actions.setQuickHideService,
   )
   SwitchPreferenceItem(
     title = stringResource(R.string.panic_button),
     summary = stringResource(R.string.panic_button_description),
     icon = prefIcon(Icons.Outlined.CrisisAlert),
     checked = state.panicButton,
-    enabled = state.quickHideService,
     onCheckedChange = { checked ->
       if (checked) {
         actions.requestSystemAlertPermission(
@@ -86,15 +73,14 @@ internal fun QuickHideSection(state: QuickHideSettingsState, actions: QuickHideA
     title = stringResource(R.string.panic_button_color),
     summary = stringResource(R.string.panic_button_color_description),
     icon = prefIcon(Icons.Outlined.Colorize),
-    enabled = state.quickHideService && state.panicButton,
+    enabled = state.panicButton,
     onClick = { showPicker = true },
   )
   SwitchPreferenceItem(
     title = stringResource(R.string.auto_hide),
     summary = stringResource(R.string.auto_hide_description),
-    icon = prefIcon(Icons.Outlined.LockClock),
+    icon = prefIcon(Icons.Outlined.LockReset),
     checked = state.autoHide,
-    enabled = state.quickHideService,
     onCheckedChange = actions.setAutoHide,
   )
   SliderPreferenceItem(
@@ -104,7 +90,7 @@ internal fun QuickHideSection(state: QuickHideSettingsState, actions: QuickHideA
     value = state.autoHideDelay,
     valueRange = 0f..30f,
     steps = 29,
-    enabled = state.quickHideService && state.autoHide,
+    enabled = state.autoHide,
     valueLabel = { delay -> stringResource(R.string.auto_hide_delay_minutes, delay.toInt()) },
     onValueChange = actions.setAutoHideDelay,
   )

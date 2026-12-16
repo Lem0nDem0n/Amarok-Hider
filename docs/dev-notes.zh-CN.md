@@ -162,7 +162,7 @@ DataStore：settings（SettingsRepository）、hider_state（HiderStateRepositor
 ### 4.7 新增设置项的标准步骤（来自原维护文档，仍适用）
 
 1. `SettingsRepository.kt`：加 Key、`SettingsSnapshot` 字段+默认值、`toSnapshot()` 映射、setter。
-2. `ui/settings/SettingsState.kt` 对应 SectionState 加字段；`SettingsViewModel` 加方法；`SettingsActions` 如需动作回调。
+2. `ui/settings/SettingsState.kt` 对应 SectionState 加字段；`SettingsViewModel` 加方法；`SettingsActions` 如需动作回调。注意：`QuickHideSection` 里 `panic_button` 现在直接可用（不再 `enabled = state.quickHideService`），`auto_hide`/`auto_hide_delay` 仅由 `autoHide` 控制；`quickHideService` 只影响控制器是否启动悬浮球服务。
 3. `ui/settings/SettingsRoute.kt` 绑定；`sections/<Xxx>Section.kt` 加 UI（占位图标可用 `R.drawable.ic_null`）；`SettingsPreviews.kt` 补预览状态。
 4. 需要影响策略时同步改 `HiderController` 的 Config 观察者。
 
@@ -177,8 +177,8 @@ DataStore：settings（SettingsRepository）、hider_state（HiderStateRepositor
 | 拨号器秘密码 | `receivers/DialerReceiver.kt` | `*#*#262765#*#*`（AMAROK 的 T9）启动 MainActivity；用于隐藏桌面图标后的入口，首次需在隐藏图标前完成 `DialerTestDialog` 验证 |
 | 桌面图标切换 | `utils/LauncherIconController.kt` + Manifest 两个 `activity-alias` | `.launcher.default` / `.launcher.calendar`，状态 VISIBLE/DISGUISED/HIDDEN |
 | 快捷设置磁贴 | `QSTileService.kt` | 状态 VISIBLE/HIDDEN/PROCESSING；点击切换，取消隐藏需解锁时跳 `SecurityAuthForQSActivity`；`invertTileColor` 反转显示 |
-| 快捷隐藏服务/老板键 | `core/QuickHideController.kt` + `QuickHideService.kt` | 控制器是唯一启停者：`quickHideService && 有受管项 && state != HIDDEN`，150ms debounce，前台服务 + EasyWindow 悬浮按钮，点击 `Hider.processAll(HIDE)`，拖动位置持久化；处理中按钮变红禁用；缺悬浮窗权限自动关闭开关 |
-| 自动隐藏 | `receivers/ScreenStatusReceiver.kt` + `utils/AutoHideUtil.kt` | 熄屏时按 `LockTrigger.SCREEN_OFF` 上锁；若启用 autoHide 且非 HIDDEN，用 WorkManager 唯一任务延迟 `autoHideDelay` 分钟执行 HIDE；亮屏取消（除非已在运行） |
+| 快捷隐藏悬浮球 | `core/QuickHideController.kt` + `QuickHideService.kt` | 控制器是唯一启停者：`quickHideService && 有受管项 && state != HIDDEN`，150ms debounce，普通（非前台）Service + EasyWindow 悬浮按钮，点击 `Hider.processAll(HIDE)`，拖动位置持久化；处理中按钮变红禁用；缺悬浮窗权限自动关闭开关。不再要求通知权限，也不显示常驻通知（`enableQuickHideService` 开启时即时生效，无需先开通知；悬浮球开关不再依赖它，但服务启停仍看它） |
+| 锁屏后自动隐藏 | `receivers/ScreenStatusReceiver.kt` + `utils/AutoHideUtil.kt` | `ACTION_SCREEN_OFF`（锁屏/息屏）：按 `LockTrigger.SCREEN_OFF` 上锁；若 `enableAutoHide` 且非 HIDDEN，`autoHideDelay == 0` 时立即 `Hider.processAll(HIDE)`，否则用 WorkManager 唯一任务延迟 `autoHideDelay` 分钟执行 HIDE。`ACTION_USER_PRESENT`（解锁）：取消未执行的延迟任务（`UNHIDE` 不会自动执行，隐藏需用户手动取消）。单开关“锁屏后自动隐藏”（`enableAutoHide`）+ 延迟滑条（0–30 分钟），不依赖快速隐藏服务，也不依赖通知权限 |
 | Intent API | `receivers/ActionReceiver.kt`（导出广播）、`LocalActionReceiver`（本地 PendingIntent） | action：`deltazero.amarok.HIDE / UNHIDE / TOGGLE`；外部广播需通过 `IntentApiSettings.accepts(api_key)`（默认开启、不要求 key）；处理中忽略；取消隐藏遵循解锁要求，需要时走 `SecurityAuthForQSActivity` 并在成功后执行 UNHIDE。文档：`docs/user/zh-CN/api.md` |
 | 小部件 | `widget/ToggleWidget.kt` + `res/layout/widget_toggle.xml` | 点击走本地 Toggle；随 `Hider.stateLiveData` 刷新 |
 | Shell 命令自动化 | `core/ShellCommand.kt` + `core/CommandAutomation.kt` + `sections/ShellCommandsDialog.kt` | 触发器 `APP_HIDDEN/APP_REVEALED/FOLDER_HIDDEN/FOLDER_REVEALED/HIDE_FINISHED/REVEAL_FINISHED/HIDDEN/PARTIAL/VISIBLE`；每项一次、每完成一次动作一次、状态结算变化一次；外部触发的操作需 `allowExternal`；`/system/bin/sh -c`，并发 4，60 秒超时，输出丢弃 |
@@ -244,7 +244,7 @@ DataStore：settings（SettingsRepository）、hider_state（HiderStateRepositor
 1. **构建环境**：本机 PATH 的 Java 17 不满足要求，先装 JDK 21 并设置 `JAVA_HOME`（详见 2.3）。
 2. **换包名/品牌**：除了 `applicationId`，还要看 Manifest 里 `activity-alias` 的 `deltazero.amarok.launcher.*`、`LauncherIconController` 的硬编码组件名、`AppInfoUtil` 的 `deltazero.amarok` 过滤、`ActionReceiver` 的 action 字符串（与文档/自动化脚本兼容，最好保留）、拨号码 `262765`、XHide 的包名常量、欢迎弹窗和 About 里的 GitHub 链接、`UpdateUtil` 的更新地址。
 3. **隐私/安全相关**：`blockScreenshots`、`hideFromRecents` 通过 `applyWindowPrivacy` 应用于 `AmarokActivity` 和 `CalendarActivity`；新增 Activity 若展示敏感内容需要继承 `AmarokActivity` 或手动调用。
-4. **电源/后台限制**：`QuickHideService` 从后台启动可能被系统拒绝（已捕获异常）；无通知权限不启动。
+4. **电源/后台限制**：`QuickHideService` 为非前台 Service，从后台调用 `startService()` 在 Android 8+ 可能抛 `IllegalStateException`（已捕获并记录）；不依赖通知权限；锁屏自动隐藏（WorkManager 延迟任务 + 即时 `Hider.processAll(HIDE)`）也不依赖快速隐藏服务。
 5. **Concurrency**：`HiderOperations`、`CommandAutomation` 和 `QuickHideController` 的状态只在主线程触碰，别在 IO 线程直接改。DataStore 写入失败或列表并发变化通过 `visibility()` 同一版本快照比较来结算。
 6. **默认隐藏策略为 NONE**：首次使用需在设置里选模式；`NoneAppHider/NoneFileHider` 会把项标记为 hidden 但不做任何事，Dashboard 用 `appHiderEnabled/fileHiderEnabled` 提示。
 7. **`.claude`/`.mcp.json` 与 `.github/workflows`**：CI（`build_on_push.yml`、`release.yml`）用 JDK 21 跑 `:app:assembleFossDebug :xhide:assembleDebug`；release 从 secrets 注入 keystore。二开建立自己的 CI 时注意 `getGitHash` 需要 git 历史。
