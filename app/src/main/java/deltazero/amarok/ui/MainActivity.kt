@@ -1,7 +1,11 @@
 package deltazero.amarok.ui
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import androidx.activity.compose.setContent
@@ -62,9 +66,29 @@ class MainActivity : AmarokActivity() {
   private lateinit var navController: NavHostController
   private val dialerLaunch by viewModels<DialerLaunchState>()
   private var showDialerTest by mutableStateOf(false)
+  private var dialerReceiverRegistered = false
+
+  // HyperOS may drop background manifest broadcasts ("Greezer Denial"), so while the activity
+  // is in the foreground listen directly for the dial code as well. A dynamically registered
+  // receiver is not blocked and can bring the activity back after the user returns to the dialer.
+  private val dialerReceiver =
+    object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) {
+        if (!DialerReceiver.isDialCode(intent)) return
+        DialerReceiver.dispatch(context, visible = true)
+      }
+    }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    val dialerFilter = IntentFilter(DialerReceiver.ACTION)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      registerReceiver(dialerReceiver, dialerFilter, Context.RECEIVER_EXPORTED)
+    } else {
+      registerReceiver(dialerReceiver, dialerFilter)
+    }
+    dialerReceiverRegistered = true
 
     setContent {
       val settings by settingsRepo.settings.collectAsState()
@@ -176,6 +200,14 @@ class MainActivity : AmarokActivity() {
     // Check freshness now; returning from the calendar or app lock can take longer.
     if (DialerReceiver.consumeLaunch(intent)) dialerLaunch.awaitingUnlock = true
     super.onResume()
+  }
+
+  override fun onDestroy() {
+    if (dialerReceiverRegistered) {
+      unregisterReceiver(dialerReceiver)
+      dialerReceiverRegistered = false
+    }
+    super.onDestroy()
   }
 
   override fun onUnlockedResume() {
