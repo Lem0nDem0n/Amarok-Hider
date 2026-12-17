@@ -8,6 +8,9 @@
 
 🌐 **ENGLISH** | [简体中文](https://github.com/deltazefiro/Amarok-Hider/blob/main/README.zh.md)
 
+> [!WARNING]
+> **AI-generated code.** All the changes listed below were written by the **deepseek-1214** model and verified on a single device (Xiaomi 15, HyperOS 3, Android 16). They are provided as-is: please review carefully before relying on them for anything important.
+
 ## Personal fork: what changed and why
 
 This repository is a personal fork of [deltazefiro/Amarok-Hider](https://github.com/deltazefiro/Amarok-Hider) maintained on the `feat/clone-profiles` branch. The upstream project is unchanged otherwise; builds use the normal `:app:assembleFossDebug` task. Every item below was tested on a Xiaomi 15 running HyperOS 3 (Android 16, Root mode).

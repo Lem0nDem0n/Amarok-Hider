@@ -8,6 +8,9 @@
 
 🌐 [ENGLISH](https://github.com/deltazefiro/Amarok-Hider) | **简体中文**
 
+> [!WARNING]
+> **AI 生成代码声明。** 以下改动均由 **deepseek-1214** 模型编写，仅在一台设备（小米 15，HyperOS 3，Android 16）上验证过。请在使用前务必自行审查，风险自负。
+
 ## 个人分支改动说明
 
 本仓库是 [deltazefiro/Amarok-Hider](https://github.com/deltazefiro/Amarok-Hider) 的个人 fork，改动集中在 `feat/clone-profiles` 分支。上游原有功能均保留，构建仍使用 `:app:assembleFossDebug`。以下改动均在一台运行 HyperOS 3（Android 16，Root 模式）的小米 15 上验证过。
