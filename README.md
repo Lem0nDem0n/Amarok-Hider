@@ -8,6 +8,39 @@
 
 🌐 **ENGLISH** | [简体中文](https://github.com/deltazefiro/Amarok-Hider/blob/main/README.zh.md)
 
+## Personal fork: what changed and why
+
+This repository is a personal fork of [deltazefiro/Amarok-Hider](https://github.com/deltazefiro/Amarok-Hider) maintained on the `feat/clone-profiles` branch. The upstream project is unchanged otherwise; builds use the normal `:app:assembleFossDebug` task. Every item below was tested on a Xiaomi 15 running HyperOS 3 (Android 16, Root mode).
+
+1. **Hide apps from clone profiles (MIUI "Dual Apps" / work-profile clones)**
+   - *Why:* the original app key was a bare package name, so Amarok could only see and toggle the primary-user copy of an app. Clone apps live under another Android user (e.g. user 999 / `XSpace`) and were invisible to the picker.
+   - *What:* app keys are now `"<userId>:<packageName>"` (legacy keys map to user 0). Clone launcher apps are enumerated through a privileged shell channel (Shizuku shell identity when granted, root shell otherwise). Root/Shizuku hiders act per user, and clone apps can be launched from the Apps screen. Dhizuku cannot control another user, so clone entries are skipped in that mode.
+
+2. **App profiles (named sets of managed apps)**
+   - *Why:* switching which apps are hidden for different situations (home, work, etc.) previously meant re-picking apps every time.
+   - *What:* named profiles stored in `hider_state`. A fresh install gets one empty "Default" profile, and deleting the last profile recreates it. Switching a profile while hidden reveals apps only in the old profile and hides apps only in the new one, with rollback if a step fails. Profiles can be switched from the dashboard hero card (infinite looping wheel with perspective, snap and haptics) and from the Apps screen (chips, edit pencil, kebab menu for rename/clone/delete). Automation: `deltazero.amarok.SWITCH_PROFILE` broadcast (extra `profile` = name or id) and a new `PROFILE_SWITCHED` shell-command trigger.
+
+3. **"Hide on lock" (merged auto hide)**
+   - *Why:* there were two overlapping auto-hide options ("Hide automatically" and a new "Hide on lock") and the original one was locked behind the Quick Hide service.
+   - *What:* one switch — when the device is locked (screen off), hide immediately (delay 0) or after the configured delay; unlocking cancels an unexecuted delayed hide, and items already hidden stay hidden until revealed manually. No toast is shown for lock-triggered hiding (`silent = true`); manual actions keep their status messages.
+
+4. **Quick Hide service no longer requires notifications**
+   - *Why:* the floating button service was a foreground service and refused to start without notification permission and a persistent notification.
+   - *What:* `QuickHideService` is now a plain (non-foreground) service. The notification-permission gate was removed from `QuickHideController` and the settings screen, and `FOREGROUND_SERVICE*` manifest entries were dropped. Only the overlay permission is needed for the floating button.
+
+5. **HyperOS-safe app hide order in Root mode**
+   - *Why:* with the original `pm disable; pm hide`, HyperOS 3's launcher processed the hide before the disable and deleted the app's launcher database entry (folder placement included), so unhiding put the icon back in an empty cell as a new shortcut.
+   - *What:* for primary-user packages the hider now runs `pm disable` for the whole batch, waits 1.5 s once (`LAUNCHER_SETTLE_DELAY_MS`) for the launcher to settle, then runs `pm hide`; unhiding does `pm unhide`, waits, then `pm enable`. This keeps folder placement while still hiding the package from system settings. In a drawer-style launcher, an app that was only in the app drawer is still re-added to the home screen by the launcher itself after unhide; this is a launcher behavior and was left as is.
+
+6. **Hide-own-icon works again on HyperOS**
+   - *Why:* upstream requires a dial-code test (`*#*#262765#*#*` -> reopen Amarok) before hiding its own icon, and HyperOS drops that background `SECRET_CODE` broadcast ("Greezer Denial"), so the switch could never complete.
+   - *What:* the dial-code verification gate was removed (matching Amarok 0.10.1: countdown confirmation, then hide). Hiding the icon also turns off the calendar disguise. A dynamic in-activity receiver for the dial code was added so the code can still reopen Amarok while the app is in the foreground.
+
+7. **UI and tests**
+   - Compact single-row top app bars on every tab, a fixed Apps grid layout, and new profile strings (en / zh-CN / zh-TW).
+   - New unit tests: `AppKeyTest`, `AppProfileTest`, `HiderStateRepositoryProfileTest`, `ProfileWheelTest`.
+   - Development notes (Chinese) live in `docs/dev-notes.zh-CN.md`.
+
 ## What is Amarok?
 
 Amarok is a lightweight Android privacy tool that shields your files and apps from prying eyes without the overhead of encryption.
